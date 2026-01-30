@@ -10,6 +10,8 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import cross_val_score
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+import joblib
+
 
 all_performances = pd.DataFrame()
 list_clf_name = []
@@ -50,34 +52,71 @@ def calculate_scores(X_train, X_test, y_train, y_test, y_pred, name, model):
 
 def model_performance(model, X_train, X_test, y_train, y_test, technique_name):
 
-    name= model.__class__.__name__+"_"+technique_name
-    x_model = fit_model(model, X_train, y_train)
-    y_pred = x_model.predict(X_test)
-    print("***** "+ name +" DONE *****")
+    name = model.__class__.__name__ + "_" + technique_name
 
+    # Train model
+    x_model = fit_model(model, X_train, y_train)
+
+    # Predict
+    y_pred = x_model.predict(X_test)
+
+    print("***** " + name + " DONE *****")
+
+    # Save trained model
+    joblib.dump(x_model, "model.pkl")
+    print("Model saved as model.pkl")
+
+    # Calculate performance
     calculate_scores(X_train, X_test, y_train, y_test, y_pred, name, model)
+
     
     
 def display_all_confusion_matrices(y_test):
-    column = 4
-    row = int(all_performances["model_name"].count()/4)
-    f, ax = plt.subplots(row, column, figsize=(20,10), sharey='row')
-    ax = ax.flatten()
 
-    for i in range(column*row):
-        cf_matrix = confusion_matrix(y_test, list_pred[i])
-        disp = ConfusionMatrixDisplay(cf_matrix)
-        disp.plot(ax=ax[i], xticks_rotation=45)
-        disp.ax_.set_title(list_clf_name[i]+"\nAccuracy:{accuracy:.4f}\nAUC:{auc:.4f}"
-                           .format(accuracy= accuracy_score(y_test, list_pred[i]),auc= roc_auc_score(y_test, list_pred[i])),
-                             fontsize=14)
-        disp.im_.colorbar.remove()
-        disp.ax_.set_xlabel('')
-        if i!=0:
-            disp.ax_.set_ylabel('')
+    if len(list_pred) == 0:
+        print("No predictions available.")
+        return
 
+    # Use first model only
+    y_pred = list_pred[0]
 
-    f.text(0.4, 0.1, 'Predicted label', ha='left')
-    plt.subplots_adjust()
-    f.colorbar(disp.im_)
+    cm = confusion_matrix(y_test, y_pred)
+
+    disp = ConfusionMatrixDisplay(confusion_matrix=cm)
+
+    disp.plot(cmap="Blues")
+
+    plt.title("Fraud Detection Confusion Matrix")
+
     plt.show()
+
+if __name__ == "__main__":
+
+    # Load dataset
+    data = pd.read_csv("small_creditcard.csv")
+
+    X = data.drop("Class", axis=1)
+    y = data["Class"]
+
+    # Split data
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42
+    )
+
+    # Import model
+    from sklearn.ensemble import RandomForestClassifier
+
+    model = RandomForestClassifier(n_estimators=20, random_state=42)
+
+    # Train + Save + Evaluate
+    model_performance(
+        model,
+        X_train,
+        X_test,
+        y_train,
+        y_test,
+        "Baseline"
+    )
+
+    # Show confusion matrix
+    display_all_confusion_matrices(y_test)
